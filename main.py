@@ -1,0 +1,323 @@
+"""
+Meeting Summarizer - Main Application
+Analyzes meetings from audio/video files with speaker diarization, 
+transcription, sentiment analysis, and translation support.
+
+Supports: Hindi, English, and Japanese
+"""
+import argparse
+import sys
+import os
+from pathlib import Path
+
+# Import our modules
+from audio_extractor import AudioExtractor
+from speaker_diarization import SpeakerDiarizer
+from transcriber import Transcriber
+from sentiment_analyzer import SentimentAnalyzer
+from translator import Translator
+from summarizer import TextSummarizer
+from output_formatter import OutputFormatter
+import config
+
+
+class MeetingSummarizer:
+    """Main application class for meeting summarization"""
+    
+    def __init__(self, huggingface_token=None):
+        """
+        Initialize the meeting summarizer
+        
+        Args:
+            huggingface_token (str, optional): HuggingFace token for pyannote
+        """
+        print("Initializing Meeting Summarizer...")
+        self.audio_extractor = AudioExtractor()
+        self.diarizer = SpeakerDiarizer(use_auth_token=huggingface_token)
+        self.transcriber = Transcriber()
+        self.sentiment_analyzer = SentimentAnalyzer()
+        self.translator = Translator()
+        self.summarizer = TextSummarizer()
+        self.formatter = OutputFormatter()
+        self.temp_files = []  # Track temporary files for cleanup
+        print("Initialization complete!\n")
+    
+    def process_meeting(self, input_file, source_lang=None, target_lang=None, 
+                       skip_diarization=False, merge_gap=1.0):
+        """
+        Process a meeting file end-to-end
+        
+        Args:
+            input_file (str): Path to input audio/video file
+            source_lang (str, optional): Source language (auto-detect if None)
+            target_lang (str, optional): Target language for translation
+            skip_diarization (bool): Skip speaker diarization
+            merge_gap (float): Gap threshold for merging consecutive segments
+            
+        Returns:
+            dict: Processing results with segments and summaries
+        """
+        print(f"\n{'='*80}")
+        print(f"Processing: {Path(input_file).name}")
+        print(f"{'='*80}\n")
+        
+        # Step 1: Extract/Process Audio
+        print("STEP 1: Audio Extraction")
+        print("-" * 40)
+        audio_path = self.audio_extractor.process_input(input_file)
+        
+        # Track temp file for cleanup (if it's in temp directory)
+        if config.TEMP_DIR in str(audio_path):
+            self.temp_files.append(audio_path)
+        
+        # Step 2: Detect language if not specified
+        if source_lang is None:
+            print("\nSTEP 2: Language Detection")
+            print("-" * 40)
+            detected_lang = self.transcriber.detect_language(audio_path)
+            source_lang = detected_lang
+            print(f"Detected language: {source_lang}")
+        
+        # Step 3: Speaker Diarization
+        segments = None
+        if not skip_diarization:
+            print("\nSTEP 3: Speaker Diarization")
+            print("-" * 40)
+            try:
+                speaker_segments = self.diarizer.diarize(audio_path)
+                segments = self.diarizer.merge_consecutive_segments(
+                    speaker_segments, 
+                    gap_threshold=merge_gap
+                )
+                print(f"Identified {len(set(s['speaker'] for s in segments))} speakers")
+            except Exception as e:
+                print(f"Warning: Speaker diarization failed: {str(e)}")
+                skip_diarization = True
+        
+        # Step 4: Transcription
+        print("\nSTEP 4: Transcription")
+        print("-" * 40)
+        if skip_diarization or segments is None:
+            # Transcribe without speaker labels
+            result = self.transcriber.transcribe_full(audio_path, language=source_lang)
+            segments = [{
+                'speaker': 'Speaker 1',
+                'start': seg['start'],
+                'end': seg['end'],
+                'text': seg['text'],
+                'language': result['language']
+            } for seg in result['segments']]
+        else:
+            # Transcribe with speaker labels
+            segments = self.transcriber.transcribe_with_speakers(
+                audio_path, 
+                segments, 
+                language=source_lang
+            )
+        
+        # Step 5: Sentiment Analysis (skip if AssemblyAI already provided it)
+        print("\nSTEP 5: Sentiment Analysis")
+        print("-" * 40)
+        # Check if segments already have sentiment from AssemblyAI
+        if not any('sentiment' in seg for seg in segments):
+            segments = self.sentiment_analyzer.analyze_segments(segments)
+        else:
+            print("Using AssemblyAI's sentiment analysis")
+        speaker_summary = self.sentiment_analyzer.get_speaker_sentiment_summary(segments)
+        
+        # Step 6: Generate Content Summary
+        print("\nSTEP 6: Content Summarization")
+        print("-" * 40)
+        content_summary = self.summarizer.summarize_meeting(segments)
+        
+        # Step 7: Translation (if requested)
+        if target_lang and target_lang != source_lang:
+            print(f"\nSTEP 7: Translation to {target_lang}")
+            print("-" * 40)
+            segments = self.translator.translate_segments(segments, target_lang)
+        
+        # Prepare metadata
+        metadata = {
+            'input_file': str(Path(input_file).name),
+            'source_title': self.audio_extractor.source_title or Path(input_file).stem,
+            'source_language': source_lang,
+            'target_language': target_lang or source_lang,
+            'num_speakers': len(set(s['speaker'] for s in segments)),
+            'total_segments': len(segments)
+        }
+        
+        return {
+            'segments': segments,
+            'speaker_summary': speaker_summary,
+            'content_summary': content_summary,
+            'metadata': metadata
+        }
+    
+    def save_results(self, results, output_formats=['txt', 'json']):
+        """
+        Save processing results in specified formats
+        
+        Args:
+            results (dict): Processing results
+            output_formats (list): List of output formats ('txt', 'json', 'srt')
+            
+        Returns:
+            dict: Paths to saved files
+        """
+        print(f"\nSTEP 8: Saving Results")
+        print("-" * 40)
+        
+        # Generate filename from source title
+        source_title = results['metadata'].get('source_title', 'meeting')
+        # Clean filename (remove invalid characters)
+        clean_title = "".join(c for c in source_title if c.isalnum() or c in (' ', '-', '_')).strip()
+        clean_title = clean_title[:100]  # Limit length
+        
+        output_files = {}
+        
+        if 'txt' in output_formats:
+            text_summary = self.formatter.generate_text_summary(
+                results['segments'],
+                results['speaker_summary'],
+                results['metadata'],
+                results.get('content_summary')
+            )
+            output_files['txt'] = self.formatter.save_text(text_summary, filename=clean_title)
+        
+        if 'json' in output_formats:
+            output_files['json'] = self.formatter.save_json(
+                results['segments'],
+                results['speaker_summary'],
+                results['metadata'],
+                results.get('content_summary'),
+                filename=clean_title
+            )
+        
+        if 'srt' in output_formats:
+            output_files['srt'] = self.formatter.save_srt(results['segments'], filename=clean_title)
+        
+        return output_files
+    
+    def cleanup_temp_files(self):
+        """
+        Clean up temporary files created during processing
+        """
+        print(f"\nCleaning up temporary files...")
+        deleted_count = 0
+        
+        for temp_file in self.temp_files:
+            try:
+                if os.path.exists(temp_file):
+                    os.remove(temp_file)
+                    print(f"  Deleted: {temp_file}")
+                    deleted_count += 1
+            except Exception as e:
+                print(f"  Warning: Could not delete {temp_file}: {str(e)}")
+        
+        if deleted_count > 0:
+            print(f"Cleaned up {deleted_count} temporary file(s)")
+        else:
+            print("No temporary files to clean up")
+
+
+def main():
+    """Main entry point"""
+    parser = argparse.ArgumentParser(
+        description='Meeting Summarizer - Analyze meetings with speaker diarization, '
+                   'transcription, sentiment analysis, and translation',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  # Basic usage - auto-detect language
+  python main.py meeting.mp4
+  
+  # From YouTube URL
+  python main.py "https://www.youtube.com/watch?v=VIDEO_ID"
+  
+  # YouTube with translation
+  python main.py "https://youtu.be/VIDEO_ID" --target-lang english
+  
+  # Specify source language
+  python main.py meeting.mp4 --source-lang english
+  
+  # Translate to another language
+  python main.py meeting.mp4 --source-lang hindi --target-lang english
+  
+  # Skip speaker diarization (faster)
+  python main.py meeting.mp4 --skip-diarization
+  
+  # Specify output formats
+  python main.py meeting.mp4 --output-formats txt json srt
+
+Supported Languages: Hindi, English, Japanese
+Supported Inputs: Local files (MP4, MP3, WAV, etc.) and YouTube URLs
+        """
+    )
+    
+    parser.add_argument('input_file', help='Path to audio/video file or YouTube URL')
+    parser.add_argument('--source-lang', '-s', 
+                       choices=['hindi', 'english', 'japanese', 'hi', 'en', 'ja'],
+                       help='Source language (auto-detect if not specified)')
+    parser.add_argument('--target-lang', '-t',
+                       choices=['hindi', 'english', 'japanese', 'hi', 'en', 'ja'],
+                       help='Target language for translation')
+    parser.add_argument('--skip-diarization', action='store_true',
+                       help='Skip speaker diarization (faster but no speaker labels)')
+    parser.add_argument('--merge-gap', type=float, default=1.0,
+                       help='Gap threshold (seconds) for merging speaker segments (default: 1.0)')
+    parser.add_argument('--output-formats', nargs='+', 
+                       choices=['txt', 'json', 'srt'],
+                       default=['txt', 'json'],
+                       help='Output formats (default: txt json)')
+    parser.add_argument('--hf-token', 
+                       help='HuggingFace token for pyannote models')
+    
+    args = parser.parse_args()
+    
+    # Validate input (allow YouTube URLs to skip file existence check)
+    from audio_extractor import AudioExtractor
+    extractor = AudioExtractor()
+    if not extractor.is_youtube_url(args.input_file) and not Path(args.input_file).exists():
+        print(f"Error: Input file not found: {args.input_file}")
+        sys.exit(1)
+    
+    try:
+        # Initialize summarizer
+        summarizer = MeetingSummarizer(huggingface_token=args.hf_token)
+        
+        # Process meeting
+        results = summarizer.process_meeting(
+            args.input_file,
+            source_lang=args.source_lang,
+            target_lang=args.target_lang,
+            skip_diarization=args.skip_diarization,
+            merge_gap=args.merge_gap
+        )
+        
+        # Save results
+        output_files = summarizer.save_results(results, args.output_formats)
+        
+        # Clean up temporary files
+        summarizer.cleanup_temp_files()
+        
+        # Print summary
+        print(f"\n{'='*80}")
+        print("PROCESSING COMPLETE!")
+        print(f"{'='*80}")
+        print(f"\nResults saved to:")
+        for format_type, filepath in output_files.items():
+            print(f"  [{format_type.upper()}] {filepath}")
+        print()
+        
+    except KeyboardInterrupt:
+        print("\n\nOperation cancelled by user")
+        sys.exit(1)
+    except Exception as e:
+        print(f"\n\nError: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

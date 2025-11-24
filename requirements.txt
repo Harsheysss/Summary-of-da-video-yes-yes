@@ -1,0 +1,23 @@
+# Core AI/ML Frameworks
+torch>=2.0.0
+torchvision>=0.15.0
+torchaudio>=2.0.0
+
+# Speech Recognition & Audio Processing
+openai-whisper>=20231117
+pyannote.audio>=3.1.0
+transformers>=4.30.0
+sentencepiece>=0.1.99
+librosa>=0.10.0
+
+# Video/Audio Processing
+moviepy>=1.0.3
+pydub>=0.25.1
+yt-dlp>=2023.10.0
+
+# NLP & Translation
+deep-translator>=1.11.0
+
+# Utilities
+numpy>=1.24.0
+scipy>=1.10.0
