@@ -8,6 +8,7 @@ from pathlib import Path
 from moviepy import VideoFileClip
 from pydub import AudioSegment
 import config
+import browser_cookie3
 
 
 class AudioExtractor:
@@ -17,6 +18,7 @@ class AudioExtractor:
         self.temp_dir = Path(temp_dir)
         self.temp_dir.mkdir(exist_ok=True)
         self.source_title = None  # Store the title of the source
+        self.duration = 0  # Store the duration in seconds
     
     def is_youtube_url(self, url):
         """
@@ -64,43 +66,82 @@ class AudioExtractor:
         
         print(f"Downloading audio from YouTube: {youtube_url}")
         
-        ydl_opts = {
-            'format': 'bestaudio/best',
-            'postprocessors': [{
-                'key': 'FFmpegExtractAudio',
-                'preferredcodec': config.AUDIO_FORMAT,
-                'preferredquality': '192',
-            }],
-            'outtmpl': str(output_path.with_suffix('')),
-            'quiet': False,
-            'no_warnings': False,
-            # Add options to bypass YouTube restrictions
-            'nocheckcertificate': True,
-            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
-        }
+        # Try multiple download strategies automatically
+        strategies = [
+            # Strategy 1: Mobile web client (often bypasses restrictions)
+            {
+                'format': 'bestaudio[ext=m4a]/bestaudio/worst',
+                'extractor_args': {
+                    'youtube': {
+                        'player_client': ['mweb'],
+                        'skip': ['dash', 'hls'],
+                    }
+                },
+            },
+            # Strategy 2: TV embedded (no login required)
+            {
+                'format': 'bestaudio/worst',
+                'extractor_args': {
+                    'youtube': {
+                        'player_client': ['tv_embedded'],
+                    }
+                },
+            },
+            # Strategy 3: Android client
+            {
+                'format': '140/bestaudio/worst',  # 140 is m4a audio
+                'extractor_args': {
+                    'youtube': {
+                        'player_client': ['android'],
+                    }
+                },
+            },
+        ]
         
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(youtube_url, download=True)
-                video_title = info.get('title', 'unknown')
-                self.source_title = video_title  # Store the title
-                print(f"Downloaded: {video_title}")
+        last_error = None
+        for i, strategy in enumerate(strategies, 1):
+            try:
+                print(f"Attempting download strategy {i}/{len(strategies)}...")
+                ydl_opts = {
+                    **strategy,
+                    'postprocessors': [{
+                        'key': 'FFmpegExtractAudio',
+                        'preferredcodec': config.AUDIO_FORMAT,
+                        'preferredquality': '192',
+                    }],
+                    'outtmpl': str(output_path.with_suffix('')),
+                    'quiet': False,
+                    'no_warnings': False,
+                }
+                
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(youtube_url, download=True)
+                    video_title = info.get('title', 'unknown')
+                    self.source_title = video_title
+                    self.duration = info.get('duration', 0)  # Duration in seconds
+                    print(f"✓ Successfully downloaded: {video_title}")
+                    break  # Success! Exit the loop
+            except Exception as e:
+                last_error = e
+                print(f"✗ Strategy {i} failed: {str(e)[:100]}")
+                if i < len(strategies):
+                    print(f"Trying next strategy...")
+                continue
+        else:
+            # All strategies failed
+            raise RuntimeError(f"All download strategies failed. Last error: {str(last_error)}")
+        
+        # Find the downloaded file
+        final_path = output_path.with_suffix(f'.{config.AUDIO_FORMAT}')
+        
+        if not final_path.exists():
+            # Try without suffix in case yt-dlp named it differently
+            possible_files = list(self.temp_dir.glob(f"youtube_download*.{config.AUDIO_FORMAT}"))
+            if possible_files:
+                final_path = possible_files[0]
             
-            # yt-dlp adds extension automatically
-            final_path = output_path.with_suffix(f'.{config.AUDIO_FORMAT}')
-            
-            if not final_path.exists():
-                # Try without suffix in case yt-dlp named it differently
-                possible_files = list(self.temp_dir.glob(f"youtube_download*.{config.AUDIO_FORMAT}"))
-                if possible_files:
-                    final_path = possible_files[0]
-            
-            print(f"Audio downloaded to: {final_path}")
-            return str(final_path)
-            
-        except Exception as e:
-            raise RuntimeError(f"Error downloading from YouTube: {str(e)}")
+        print(f"Audio downloaded to: {final_path}")
+        return str(final_path)
     
     def extract_from_video(self, video_path, output_audio_path=None):
         """
@@ -133,6 +174,9 @@ class AudioExtractor:
             # Load video and extract audio
             video = VideoFileClip(str(video_path))
             audio = video.audio
+            
+            # Capture duration
+            self.duration = int(video.duration) if video.duration else 0
             
             # Write audio to file
             audio.write_audiofile(

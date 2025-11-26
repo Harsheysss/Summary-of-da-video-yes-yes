@@ -6,11 +6,11 @@ Configuration file for Meeting Summarizer
 SUPPORTED_LANGUAGES = {
     'hindi': 'hi',
     'english': 'en',
-    'japanese': 'ja'
 }
 
 # Whisper model size options: tiny, base, small, medium, large
-WHISPER_MODEL_SIZE = 'base'
+# Using 'small' for better mixed-language handling (Hindi-English code-switching)
+WHISPER_MODEL_SIZE = 'large'
 
 # Sentiment analysis model
 SENTIMENT_MODEL = 'cardiffnlp/twitter-xlm-roberta-base-sentiment'

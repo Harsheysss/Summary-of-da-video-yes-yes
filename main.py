@@ -31,7 +31,19 @@ class MeetingSummarizer:
         Args:
             huggingface_token (str, optional): HuggingFace token for pyannote
         """
+        import torch
+        
         print("Initializing Meeting Summarizer...")
+        
+        # Check GPU availability
+        if torch.cuda.is_available():
+            gpu_name = torch.cuda.get_device_name(0)
+            gpu_memory = torch.cuda.get_device_properties(0).total_memory / 1024**3
+            print(f"✓ GPU DETECTED: {gpu_name} ({gpu_memory:.1f} GB)")
+            print(f"  CUDA Version: {torch.version.cuda}")
+        else:
+            print("⚠ No GPU detected - using CPU (processing will be slower)")
+        
         self.audio_extractor = AudioExtractor()
         self.diarizer = SpeakerDiarizer(use_auth_token=huggingface_token)
         self.transcriber = Transcriber()
@@ -43,7 +55,7 @@ class MeetingSummarizer:
         print("Initialization complete!\n")
     
     def process_meeting(self, input_file, source_lang=None, target_lang=None, 
-                       skip_diarization=False, merge_gap=1.0):
+                       skip_diarization=False, merge_gap=1.0, progress_callback=None):
         """
         Process a meeting file end-to-end
         
@@ -53,10 +65,17 @@ class MeetingSummarizer:
             target_lang (str, optional): Target language for translation
             skip_diarization (bool): Skip speaker diarization
             merge_gap (float): Gap threshold for merging consecutive segments
+            progress_callback (callable): Function(step, percentage, message) for progress updates
             
         Returns:
             dict: Processing results with segments and summaries
         """
+        def update_progress(step, percentage, message):
+            # Print progress in a format that can be captured
+            print(f"[PROGRESS] Step {step}: {percentage}% - {message}")
+            if progress_callback:
+                progress_callback(step, percentage, message)
+        
         print(f"\n{'='*80}")
         print(f"Processing: {Path(input_file).name}")
         print(f"{'='*80}\n")
@@ -64,7 +83,9 @@ class MeetingSummarizer:
         # Step 1: Extract/Process Audio
         print("STEP 1: Audio Extraction")
         print("-" * 40)
+        update_progress(0, 0, "Extracting audio from video...")
         audio_path = self.audio_extractor.process_input(input_file)
+        update_progress(0, 0, "Audio extracted successfully")
         
         # Track temp file for cleanup (if it's in temp directory)
         if config.TEMP_DIR in str(audio_path):
@@ -74,61 +95,120 @@ class MeetingSummarizer:
         if source_lang is None:
             print("\nSTEP 2: Language Detection")
             print("-" * 40)
+            update_progress(0, 0, "Detecting language...")
+            
             detected_lang = self.transcriber.detect_language(audio_path)
             source_lang = detected_lang
             print(f"Detected language: {source_lang}")
+            update_progress(0, 0, f"Language detected: {source_lang}")
         
         # Step 3: Speaker Diarization
         segments = None
         if not skip_diarization:
             print("\nSTEP 3: Speaker Diarization")
             print("-" * 40)
+            update_progress(0, 0, "Identifying speakers...")
             try:
                 speaker_segments = self.diarizer.diarize(audio_path)
+                update_progress(0, 0, "Processing speaker segments...")
                 segments = self.diarizer.merge_consecutive_segments(
                     speaker_segments, 
                     gap_threshold=merge_gap
                 )
-                print(f"Identified {len(set(s['speaker'] for s in segments))} speakers")
+                num_speakers = len(set(s['speaker'] for s in segments))
+                print(f"Identified {num_speakers} speakers")
+                update_progress(0, 0, f"Found {num_speakers} speakers")
             except Exception as e:
                 print(f"Warning: Speaker diarization failed: {str(e)}")
+                update_progress(0, 0, "Skipped diarization")
                 skip_diarization = True
         
         # Step 4: Transcription
         print("\nSTEP 4: Transcription")
         print("-" * 40)
-        if skip_diarization or segments is None:
-            # Transcribe without speaker labels
-            result = self.transcriber.transcribe_full(audio_path, language=source_lang)
-            segments = [{
-                'speaker': 'Speaker 1',
-                'start': seg['start'],
-                'end': seg['end'],
-                'text': seg['text'],
-                'language': result['language']
-            } for seg in result['segments']]
-        else:
-            # Transcribe with speaker labels
-            segments = self.transcriber.transcribe_with_speakers(
-                audio_path, 
-                segments, 
-                language=source_lang
-            )
+        update_progress(1, 0, "Starting transcription...")
+        
+        # Start a progress updater thread for transcription
+        import threading
+        import time
+        
+        transcription_done = threading.Event()
+        
+        def simulate_transcription_progress():
+            """Simulate progress during transcription"""
+            progress = 10
+            while not transcription_done.is_set() and progress < 90:
+                time.sleep(2)  # Update every 2 seconds
+                progress = min(90, progress + 5)  # Increment by 5% every 2 seconds
+                update_progress(1, progress, "Transcribing audio...")
+        
+        progress_thread = threading.Thread(target=simulate_transcription_progress, daemon=True)
+        progress_thread.start()
+        
+        try:
+            if skip_diarization or segments is None:
+                # Transcribe without speaker labels
+                result = self.transcriber.transcribe_full(audio_path, language=source_lang)
+                transcription_done.set()
+                update_progress(1, 95, "Processing segments...")
+                segments = [{
+                    'speaker': 'Speaker 1',
+                    'start': seg['start'],
+                    'end': seg['end'],
+                    'text': seg['text'],
+                    'language': result['language']
+                } for seg in result['segments']]
+            else:
+                # Transcribe with speaker labels
+                segments = self.transcriber.transcribe_with_speakers(
+                    audio_path, 
+                    segments, 
+                    language=source_lang
+                )
+                transcription_done.set()
+        finally:
+            transcription_done.set()
+            
+        update_progress(1, 100, f"Transcribed {len(segments)} segments")
         
         # Step 5: Sentiment Analysis (skip if AssemblyAI already provided it)
         print("\nSTEP 5: Sentiment Analysis")
         print("-" * 40)
+        update_progress(0, 0, "Analyzing sentiment...")
         # Check if segments already have sentiment from AssemblyAI
         if not any('sentiment' in seg for seg in segments):
             segments = self.sentiment_analyzer.analyze_segments(segments)
         else:
             print("Using AssemblyAI's sentiment analysis")
+        update_progress(0, 0, "Generating speaker summaries...")
         speaker_summary = self.sentiment_analyzer.get_speaker_sentiment_summary(segments)
+        update_progress(0, 0, "Sentiment analysis completed")
         
         # Step 6: Generate Content Summary
         print("\nSTEP 6: Content Summarization")
         print("-" * 40)
-        content_summary = self.summarizer.summarize_meeting(segments)
+        update_progress(2, 0, "Generating summary...")
+        
+        # Simulate progress for summarization
+        summarization_done = threading.Event()
+        
+        def simulate_summarization_progress():
+            """Simulate progress during summarization"""
+            progress = 10
+            while not summarization_done.is_set() and progress < 90:
+                time.sleep(3)  # Update every 3 seconds
+                progress = min(90, progress + 10)  # Increment by 10%
+                update_progress(2, progress, "Generating summary...")
+        
+        summary_thread = threading.Thread(target=simulate_summarization_progress, daemon=True)
+        summary_thread.start()
+        
+        try:
+            content_summary = self.summarizer.summarize_meeting(segments)
+        finally:
+            summarization_done.set()
+            
+        update_progress(2, 100, "Summary generated")
         
         # Step 7: Translation (if requested)
         if target_lang and target_lang != source_lang:
@@ -143,7 +223,8 @@ class MeetingSummarizer:
             'source_language': source_lang,
             'target_language': target_lang or source_lang,
             'num_speakers': len(set(s['speaker'] for s in segments)),
-            'total_segments': len(segments)
+            'total_segments': len(segments),
+            'duration': self.audio_extractor.duration
         }
         
         return {

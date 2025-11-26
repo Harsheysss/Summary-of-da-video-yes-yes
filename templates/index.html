@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Summarizer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 3em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            margin-bottom: 30px;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            padding: 15px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status-box {
+            display: none;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+
+        .status-box.show {
+            display: block;
+        }
+
+        .status-title {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #333;
+            text-align: center;
+        }
+
+        .status-stage {
+            color: #667eea;
+            font-size: 1.1em;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            width: 0%;
+            transition: width 0.5s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        .results {
+            display: none;
+        }
+
+        .results.show {
+            display: block;
+        }
+
+        .result-section {
+            margin-bottom: 30px;
+        }
+
+        .result-section h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .summary-text {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            line-height: 1.8;
+            white-space: pre-wrap;
+        }
+
+        .speakers {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .speaker-card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+
+        .speaker-name {
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .download-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .download-btn {
+            padding: 10px 20px;
+            background: #28a745;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .download-btn:hover {
+            background: #218838;
+        }
+
+        .error {
+            background: #fee;
+            color: #c33;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 4px solid #c33;
+            margin-top: 20px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stat-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Video Summarizer</h1>
+        </div>
+
+        <div class="card">
+            <div class="input-group">
+                <input 
+                    type="text" 
+                    id="videoUrl" 
+                    placeholder="Enter YouTube video URL (e.g., https://www.youtube.com/watch?v=...)"
+                    value="">
+                <button onclick="processVideo()" id="processBtn">
+                    Summarize
+                </button>
+            </div>
+
+            <div id="statusBox" class="status-box">
+                <div class="status-title">Processing Video...</div>
+                <div class="spinner"></div>
+                <div id="stepCounter" style="font-size: 1.1em; font-weight: bold; color: #667eea; margin-bottom: 10px;"></div>
+                <div id="statusStage" class="status-stage">Initializing...</div>
+                <div class="progress-bar" style="display: none;">
+                    <div id="progressFill" class="progress-fill">0%</div>
+                </div>
+            </div>
+
+            <div id="errorBox" style="display:none;" class="error"></div>
+
+            <div id="results" class="results">
+                <div class="result-section">
+                    <h3>📊 Statistics</h3>
+                    <div class="stats" id="stats"></div>
+                </div>
+
+                <div class="result-section">
+                    <h3>📝 Summary</h3>
+                    <div id="summary" class="summary-text"></div>
+                </div>
+
+                <div class="result-section">
+                    <h3>👥 Speakers</h3>
+                    <div id="speakers" class="speakers"></div>
+                </div>
+
+                <div class="download-buttons" id="downloads"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentJobId = null;
+        let statusCheckInterval = null;
+
+        function processVideo() {
+            const url = document.getElementById('videoUrl').value.trim();
+            
+            if (!url) {
+                alert('Please enter a YouTube URL');
+                return;
+            }
+
+            // Reset UI
+            document.getElementById('processBtn').disabled = true;
+            document.getElementById('statusBox').classList.add('show');
+            document.getElementById('results').classList.remove('show');
+            document.getElementById('errorBox').style.display = 'none';
+            document.getElementById('progressFill').style.width = '0%';
+            document.getElementById('progressFill').textContent = '0%';
+
+            // Start processing
+            fetch('/api/process', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ url: url })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.job_id) {
+                    currentJobId = data.job_id;
+                    checkStatus();
+                } else {
+                    showError(data.error || 'Unknown error');
+                }
+            })
+            .catch(error => {
+                showError('Failed to start processing: ' + error);
+            });
+        }
+
+        function checkStatus() {
+            if (!currentJobId) return;
+
+            statusCheckInterval = setInterval(() => {
+                fetch(`/api/status/${currentJobId}`)
+                .then(response => response.json())
+                .then(data => {
+                    updateStatus(data);
+
+                    if (data.status === 'completed') {
+                        clearInterval(statusCheckInterval);
+                        showResults(data.results);
+                    } else if (data.status === 'failed') {
+                        clearInterval(statusCheckInterval);
+                        showError(data.error);
+                    }
+                })
+                .catch(error => {
+                    clearInterval(statusCheckInterval);
+                    showError('Failed to check status: ' + error);
+                });
+            }, 2000);
+        }
+
+        let currentStep = 0;
+
+        function updateStatus(data) {
+            const stageEl = document.getElementById('statusStage');
+            const progressEl = document.getElementById('progressFill');
+            const stepCounterEl = document.getElementById('stepCounter');
+            const progressBarContainer = progressEl.parentElement;
+
+            stageEl.textContent = data.stage || 'Processing...';
+
+            // Use step and progress from backend if available
+            const stepNum = data.step || 0;
+            const stepProgress = data.progress || 0;
+
+            // Hide progress bar for status messages (step 0), show for actual steps
+            if (stepNum === 0) {
+                progressBarContainer.style.display = 'none';
+                stepCounterEl.textContent = '';
+            } else {
+                progressBarContainer.style.display = 'block';
+                
+                // Reset progress to 0 when step changes
+                if (stepNum !== currentStep && currentStep !== 0) {
+                    currentStep = stepNum;
+                    progressEl.style.width = '0%';
+                    progressEl.textContent = '0%';
+                    setTimeout(() => {
+                        progressEl.style.width = stepProgress + '%';
+                        progressEl.textContent = stepProgress + '%';
+                    }, 100);
+                } else {
+                    currentStep = stepNum;
+                    progressEl.style.width = stepProgress + '%';
+                    progressEl.textContent = stepProgress + '%';
+                }
+
+                stepCounterEl.textContent = `Step ${stepNum} of 2`;
+            }
+        }
+
+        function showResults(results) {
+            document.getElementById('statusBox').classList.remove('show');
+            document.getElementById('results').classList.add('show');
+            document.getElementById('processBtn').disabled = false;
+
+            // Stats
+            const statsHtml = `
+                <div class="stat-box">
+                    <div class="stat-value">${results.num_speakers || 0}</div>
+                    <div class="stat-label">Speakers</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value">${results.language || 'N/A'}</div>
+                    <div class="stat-label">Language</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value">${results.num_segments || 0}</div>
+                    <div class="stat-label">Segments</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value">${results.duration_formatted || 'N/A'}</div>
+                    <div class="stat-label">Duration</div>
+                </div>
+            `;
+            document.getElementById('stats').innerHTML = statsHtml;
+
+            // Summary
+            document.getElementById('summary').textContent = results.comprehensive_summary || 'No summary available';
+
+            // Speakers
+            let speakersHtml = '';
+            if (results.speaker_summaries) {
+                for (const [speaker, summary] of Object.entries(results.speaker_summaries)) {
+                    speakersHtml += `
+                        <div class="speaker-card">
+                            <div class="speaker-name">${speaker}</div>
+                            <div>${summary}</div>
+                        </div>
+                    `;
+                }
+            }
+            document.getElementById('speakers').innerHTML = speakersHtml || '<p>No speaker information available</p>';
+
+            // Downloads
+            let downloadsHtml = '';
+            if (results.text_file) {
+                downloadsHtml += `
+                    <a href="/api/outputs/${results.text_file}" class="download-btn" download>
+                        📄 Download Text
+                    </a>
+                `;
+            }
+            if (results.json_file) {
+                downloadsHtml += `
+                    <a href="/api/outputs/${results.json_file}" class="download-btn" download>
+                        📊 Download JSON
+                    </a>
+                `;
+            }
+            if (!downloadsHtml) {
+                downloadsHtml = '<p style="color: #999;">Download files not available</p>';
+            }
+            document.getElementById('downloads').innerHTML = downloadsHtml;
+        }
+
+        function showError(message) {
+            document.getElementById('statusBox').classList.remove('show');
+            document.getElementById('processBtn').disabled = false;
+            
+            const errorBox = document.getElementById('errorBox');
+            errorBox.textContent = message;
+            errorBox.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

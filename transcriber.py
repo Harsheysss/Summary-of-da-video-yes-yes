@@ -8,7 +8,7 @@ import torch
 
 
 class Transcriber:
-    def __init__(self, model_name='base', device=None):
+    def __init__(self, model_name='medium', device=None):
         """Initialize the transcriber with Whisper model.
         
         Args:
@@ -79,11 +79,19 @@ class Transcriber:
         print(f"Transcribing with speaker alignment...")
         
         try:
-            # Transcribe the full audio
+            # Transcribe the full audio with language detection per segment if no language specified
+            transcribe_options = {
+                'task': 'transcribe',
+                'verbose': False
+            }
+            
+            # If language is specified, use it; otherwise auto-detect per segment
+            if language and language != 'auto':
+                transcribe_options['language'] = language
+            
             result = self.model.transcribe(
                 str(audio_path),
-                language=language,
-                task='transcribe'
+                **transcribe_options
             )
             
             # Align transcription segments with speaker segments
@@ -107,7 +115,7 @@ class Transcriber:
                     'start': trans_seg['start'],
                     'end': trans_seg['end'],
                     'text': trans_seg['text'].strip(),
-                    'language': result['language']
+                    'language': trans_seg.get('language', result.get('language', 'unknown'))
                 })
             
             print(f"Aligned {len(segments_with_speakers)} segments with speakers")
