@@ -2,20 +2,20 @@ d# Video Summarizer 🎥
 
 An AI-powered video summarizer that automatically transcribes, analyzes, and summarizes video content with speaker diarization, sentiment analysis, and multi-language support.
 
-## 🎯 Features
+## Features
 
-- **🎥 Multi-Source Input**: Support for local video files (MP4, AVI, MKV, etc.) and YouTube URLs
-- **🎤 Speaker Diarization**: Automatically identifies and separates different speakers
-- **📝 Transcription**: Accurate speech-to-text using OpenAI Whisper
-- **😊 Sentiment Analysis**: Analyzes sentiment (positive/negative/neutral) for each segment
-- **📄 AI Summarization**: Generates concise summaries using Facebook's BART model
-- **🌍 Multi-Language**: Supports Hindi, English, and Japanese with translation capabilities
-- **💾 Multiple Output Formats**: TXT, JSON, and SRT subtitle formats
-- **⚡ GPU Acceleration**: CUDA support for faster processing
-- **🔄 Auto Cleanup**: Automatically removes temporary files after processing
-- **📛 Smart Naming**: Output files named after video titles
+- **Multi-Source Input**: Support for local video files (MP4, AVI, MKV, etc.) and YouTube URLs
+- **Speaker Diarization**: Automatically identifies and separates different speakers
+- **Transcription**: Accurate speech-to-text using OpenAI Whisper
+- **Sentiment Analysis**: Analyzes sentiment (positive/negative/neutral) for each segment
+- **AI Summarization**: Generates concise summaries using Facebook's BART model
+- **Multi-Language**: Supports Hindi, English, and Japanese with translation capabilities
+- **Multiple Output Formats**: TXT, JSON, and SRT subtitle formats
+- **GPU Acceleration**: CUDA support for faster processing
+- **Auto Cleanup**: Automatically removes temporary files after processing
+- **Smart Naming**: Output files named after video titles
 
-## 📋 Requirements
+## Requirements
 
 - Python 3.9+
 - NVIDIA GPU with CUDA support (recommended)
@@ -23,7 +23,7 @@ An AI-powered video summarizer that automatically transcribes, analyzes, and sum
 - 8GB+ RAM (16GB recommended)
 - Internet connection (for downloading models)
 
-## 🚀 Quick Start
+## Quick Start
 
 ### 1. Setup Environment
 
@@ -57,7 +57,7 @@ pip install openai-whisper pyannote.audio transformers deep-translator yt-dlp mo
 python main.py "https://www.youtube.com/watch?v=VIDEO_ID" --hf-token YOUR_TOKEN
 ```
 
-## 💻 Usage Examples
+## Usage Examples
 
 ### YouTube Video
 ```powershell
@@ -84,7 +84,7 @@ python main.py "video.mp4" --source-lang hindi --target-lang english --hf-token 
 python main.py "video.mp4" --output-formats txt json srt --hf-token YOUR_TOKEN
 ```
 
-## 📁 Output
+## Output
 
 Files are saved in `outputs/` directory, named after the video:
 
@@ -97,7 +97,7 @@ Files are saved in `outputs/` directory, named after the video:
 - **Sentiment Analysis**: Emotion breakdown per speaker
 - **Full Transcription**: Complete transcript with timestamps and sentiment labels
 
-## 🛠️ Command Line Options
+## Command Line Options
 
 | Option | Description | Example |
 |--------|-------------|---------|
@@ -109,13 +109,13 @@ Files are saved in `outputs/` directory, named after the video:
 | `--merge-gap` | Gap threshold for merging segments (seconds) | `--merge-gap 2.0` |
 | `--output-formats` | Output formats (txt, json, srt) | `--output-formats txt json` |
 
-## 📊 Supported Languages
+## Supported Languages
 
 - **English**: `english` or `en`
 - **Hindi**: `hindi` or `hi`
-- **Japanese**: `japanese` or `ja`
+```- **Japanese**: `japanese` or `ja```
 
-## 🎨 Project Structure
+## Project Structure
 
 ```
 video-summary/
@@ -133,7 +133,7 @@ video-summary/
 └── temp/                      # Temp files (auto-cleaned)
 ```
 
-## 🔧 Configuration
+## Configuration
 
 Edit `config.py` to customize:
 - Whisper model size
@@ -141,13 +141,13 @@ Edit `config.py` to customize:
 - Output directory
 - GPU/CPU settings
 
-## ⚡ Performance
+## Performance
 
 - **GPU Processing**: ~1-2 minutes for a 5-minute video
 - **CPU Processing**: ~10-15 minutes for a 5-minute video
 - **Memory**: ~4-6GB GPU VRAM, 8GB+ system RAM
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### YouTube Download Fails
 - Update yt-dlp: `pip install --upgrade yt-dlp`
@@ -164,7 +164,7 @@ Edit `config.py` to customize:
 - Ensure model terms are accepted
 - Use `--skip-diarization` as fallback
 
-## 📦 Models Used
+## Models Used
 
 - **Transcription**: OpenAI Whisper
 - **Speaker Diarization**: PyAnnote 3.1
@@ -172,6 +172,6 @@ Edit `config.py` to customize:
 - **Summarization**: Facebook BART Large CNN
 - **Translation**: Google Translate API
 
-## 🎓 Academic Project
+## Academic Project
 
 Created for NLP Course - 7th Semester Project
