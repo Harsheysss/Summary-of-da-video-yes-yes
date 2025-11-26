@@ -1,4 +1,4 @@
-d# Video Summarizer 🎥
+### Video Summarizer
 
 An AI-powered video summarizer that automatically transcribes, analyzes, and summarizes video content with speaker diarization, sentiment analysis, and multi-language support.
 
