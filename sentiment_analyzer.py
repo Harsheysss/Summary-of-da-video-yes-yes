@@ -72,12 +72,13 @@ class SentimentAnalyzer:
             print(f"Warning: Error analyzing sentiment: {str(e)}")
             return {'label': 'unknown', 'score': 0.0}
     
-    def analyze_segments(self, transcribed_segments):
+    def analyze_segments(self, transcribed_segments, batch_size=16):
         """
-        Analyze sentiment for all transcribed segments
+        Analyze sentiment for all transcribed segments with batching for speed
         
         Args:
             transcribed_segments (list): List of transcribed segments with text
+            batch_size (int): Number of segments to process at once
             
         Returns:
             list: Segments with added sentiment information
@@ -87,15 +88,55 @@ class SentimentAnalyzer:
         
         print(f"Analyzing sentiment for {len(transcribed_segments)} segments...")
         
-        segments_with_sentiment = []
+        # Extract texts for batch processing
+        texts = [seg.get('text', '')[:512] for seg in transcribed_segments]
         
-        for i, segment in enumerate(transcribed_segments):
-            print(f"Analyzing sentiment {i+1}/{len(transcribed_segments)}")
+        # Process in batches
+        all_results = []
+        for i in range(0, len(texts), batch_size):
+            batch_texts = texts[i:i + batch_size]
+            # Filter out empty texts
+            valid_indices = [j for j, t in enumerate(batch_texts) if t.strip()]
+            valid_texts = [batch_texts[j] for j in valid_indices]
             
-            sentiment = self.analyze_text(segment['text'])
+            if valid_texts:
+                try:
+                    batch_results = self.sentiment_pipeline(valid_texts)
+                    
+                    # Insert results back, filling in empties
+                    results = []
+                    valid_idx = 0
+                    for j in range(len(batch_texts)):
+                        if j in valid_indices:
+                            results.append(batch_results[valid_idx])
+                            valid_idx += 1
+                        else:
+                            results.append({'label': 'neutral', 'score': 0.0})
+                    
+                    all_results.extend(results)
+                except Exception as e:
+                    print(f"Warning: Batch sentiment analysis error: {str(e)}")
+                    # Fallback to neutral for this batch
+                    all_results.extend([{'label': 'neutral', 'score': 0.0}] * len(batch_texts))
+            else:
+                all_results.extend([{'label': 'neutral', 'score': 0.0}] * len(batch_texts))
+        
+        # Normalize labels and attach to segments
+        segments_with_sentiment = []
+        for segment, result in zip(transcribed_segments, all_results):
+            label = result['label'].lower()
+            if 'pos' in label:
+                label = 'positive'
+            elif 'neg' in label:
+                label = 'negative'
+            else:
+                label = 'neutral'
             
             segment_copy = segment.copy()
-            segment_copy['sentiment'] = sentiment
+            segment_copy['sentiment'] = {
+                'label': label,
+                'score': result['score']
+            }
             segments_with_sentiment.append(segment_copy)
         
         print("Sentiment analysis completed")

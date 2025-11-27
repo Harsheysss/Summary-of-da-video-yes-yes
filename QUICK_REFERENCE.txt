@@ -1,0 +1,226 @@
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                HINDI & HINGLISH TRANSCRIPTION - QUICK REFERENCE           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ WHAT'S NEW                                                              │
+├─────────────────────────────────────────────────────────────────────────┤
+│ ✓ Hindi transcription in Devanagari (देवनागरी) - NOT Urdu script      │
+│ ✓ Hinglish code-switching detection (Hindi + English mixing)           │
+│ ✓ Auto language detection with confidence scores                       │
+│ ✓ Per-segment language identification                                  │
+│ ✓ Script validation (warns about incorrect scripts)                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ QUICK START                                                             │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ from transcriber import Transcriber                                    │
+│                                                                         │
+│ # Initialize                                                            │
+│ transcriber = Transcriber(model_name='large')                          │
+│                                                                         │
+│ # Transcribe (auto-detect language)                                    │
+│ result = transcriber.transcribe_full('audio.wav')                      │
+│                                                                         │
+│ # Check what was detected                                              │
+│ print(f"Language: {result['language']}")                               │
+│ print(f"Hinglish: {result['code_switching_detected']}")                │
+│ print(f"Text: {result['text']}")                                       │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ LANGUAGE OPTIONS                                                        │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ Auto-detect (recommended for Hinglish):                                │
+│   result = transcriber.transcribe_full('audio.wav')                    │
+│   result = transcriber.transcribe_full('audio.wav', language='auto')   │
+│                                                                         │
+│ Force Hindi (Devanagari):                                              │
+│   result = transcriber.transcribe_full('audio.wav', language='hi')     │
+│                                                                         │
+│ Force English:                                                          │
+│   result = transcriber.transcribe_full('audio.wav', language='en')     │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DETECT LANGUAGE FIRST                                                   │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ lang_info = transcriber.detect_language('audio.wav')                   │
+│                                                                         │
+│ print(f"Language: {lang_info['language']}")                            │
+│ print(f"Confidence: {lang_info['confidence']:.2%}")                    │
+│ print(f"Top 3: {lang_info['top_candidates']}")                         │
+│                                                                         │
+│ # Warns if Hinglish detected:                                          │
+│ # "Potential Hinglish detected (Hindi: 0.45, English: 0.42)"          │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ WITH SPEAKER DIARIZATION                                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ segments = transcriber.transcribe_with_speakers(                       │
+│     'audio.wav',                                                        │
+│     speaker_segments,                                                   │
+│     language='auto'                                                     │
+│ )                                                                       │
+│                                                                         │
+│ for seg in segments:                                                   │
+│     print(f"{seg['speaker']}: {seg['text']}")                          │
+│     print(f"  Language: {seg['language']}")                            │
+│     if seg['is_code_switched']:                                        │
+│         print("  ⚠ Code-switched!")                                    │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ OUTPUT STRUCTURE                                                        │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ Full Transcription:                                                    │
+│ {                                                                       │
+│   'text': 'यह एक test है',                                            │
+│   'language': 'hi',                                                     │
+│   'code_switching_detected': True,  # ← NEW!                          │
+│   'segments': [...]                                                     │
+│ }                                                                       │
+│                                                                         │
+│ With Speakers:                                                         │
+│ [{                                                                      │
+│   'speaker': 'Speaker_0',                                               │
+│   'text': 'यह एक test है',                                            │
+│   'language': 'hinglish',           # ← NEW!                          │
+│   'primary_language': 'hi',         # ← NEW!                          │
+│   'is_code_switched': True          # ← NEW!                          │
+│ }]                                                                      │
+│                                                                         │
+│ Language Detection:                                                    │
+│ {                                                                       │
+│   'language': 'hi',                 # ← Changed to dict                │
+│   'confidence': 0.85,               # ← NEW!                          │
+│   'top_candidates': [('hi', 0.85)], # ← NEW!                          │
+│   'all_probabilities': {...}        # ← NEW!                          │
+│ }                                                                       │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ LANGUAGE DETECTION LOGIC                                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ Script Analysis:                                                       │
+│   Devanagari: [\u0900-\u097F]  → Hindi (यह हिंदी है)                 │
+│   Latin:      [a-zA-Z]         → English (This is English)            │
+│   Both:                        → Hinglish (यह test है)                │
+│                                                                         │
+│ Per Segment:                                                           │
+│   • Devanagari only → 'hi'                                            │
+│   • Latin only      → 'en'                                            │
+│   • Both scripts    → 'hinglish'                                      │
+│   • Neither         → Falls back to primary language                  │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PREVENTING URDU SCRIPT                                                  │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ The system automatically:                                              │
+│   1. Checks output for Devanagari vs Urdu/Arabic script               │
+│   2. Warns if wrong script detected                                   │
+│   3. Recommends using language='hi' to force Devanagari               │
+│                                                                         │
+│ Warning Example:                                                       │
+│   ⚠ WARNING: Detected Urdu script instead of Devanagari              │
+│   ℹ Recommendation: Explicitly set language='hi' for Hindi content    │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ EXAMPLES                                                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ Pure Hindi:                                                            │
+│   Input:  "यह एक परीक्षण है"                                         │
+│   Output: यह एक परीक्षण है                                           │
+│   Language: hi, Code-switching: False                                  │
+│                                                                         │
+│ Pure English:                                                          │
+│   Input:  "This is a test"                                            │
+│   Output: This is a test                                              │
+│   Language: en, Code-switching: False                                  │
+│                                                                         │
+│ Hinglish:                                                              │
+│   Input:  "यह एक test है, let's see कैसे काम करता है"               │
+│   Output: यह एक test है, let's see कैसे काम करता है                 │
+│   Language: hi (or en), Code-switching: True                           │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ BEST PRACTICES                                                          │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ ✓ Use language='auto' for Hinglish content (default)                  │
+│ ✓ Use language='hi' to force Hindi and ensure Devanagari              │
+│ ✓ Use detect_language() first if unsure about content                 │
+│ ✓ Check code_switching_detected flag for mixed content                │
+│ ✓ Use 'large' model for best Hindi/Hinglish accuracy                  │
+│ ✓ Review segment-level language for detailed analysis                 │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ TROUBLESHOOTING                                                         │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ Problem: Getting Urdu script instead of Devanagari                     │
+│ Solution: Use language='hi' to force Devanagari                        │
+│                                                                         │
+│ Problem: Hinglish not detected                                         │
+│ Solution: Use language='auto' or None (not 'hi' or 'en')              │
+│                                                                         │
+│ Problem: Poor Hindi accuracy                                           │
+│ Solution: Use larger model (model_name='large')                        │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FILES & DOCUMENTATION                                                   │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ 📄 HINDI_HINGLISH_GUIDE.md  - Complete usage guide                     │
+│ 📄 CHANGES_SUMMARY.md       - Technical changes summary                │
+│ 🐍 test_hindi_hinglish.py   - Test script                              │
+│ 🐍 demo_hindi_hinglish.py   - Interactive demo                         │
+│                                                                         │
+│ Run: python test_hindi_hinglish.py   # Show features                   │
+│ Run: python demo_hindi_hinglish.py   # Interactive demo                │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ SYSTEM REQUIREMENTS                                                     │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│ Model Sizes:                                                           │
+│   • large  - Best accuracy, ~10GB VRAM                                │
+│   • medium - Good accuracy, ~5GB VRAM                                 │
+│   • small  - Basic support, ~2GB VRAM                                 │
+│                                                                         │
+│ Performance:                                                           │
+│   • GPU: Real-time to 2x speed                                        │
+│   • CPU: 3-5x slower than GPU                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  Ready to transcribe Hindi, English, and Hinglish content!                ║
+╚═══════════════════════════════════════════════════════════════════════════╝

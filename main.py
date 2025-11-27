@@ -46,7 +46,7 @@ class MeetingSummarizer:
         
         self.audio_extractor = AudioExtractor()
         self.diarizer = SpeakerDiarizer(use_auth_token=huggingface_token)
-        self.transcriber = Transcriber()
+        self.transcriber = Transcriber(model_name=config.WHISPER_MODEL_SIZE)
         self.sentiment_analyzer = SentimentAnalyzer()
         self.translator = Translator()
         self.summarizer = TextSummarizer()
@@ -80,6 +80,9 @@ class MeetingSummarizer:
         print(f"Processing: {Path(input_file).name}")
         print(f"{'='*80}\n")
         
+        # Hindi words in Devanagari, English words in English
+        print(f"Transcription: Hindi in Devanagari (और), English in English (okay)\n")
+        
         # Step 1: Extract/Process Audio
         print("STEP 1: Audio Extraction")
         print("-" * 40)
@@ -97,10 +100,41 @@ class MeetingSummarizer:
             print("-" * 40)
             update_progress(0, 0, "Detecting language...")
             
-            detected_lang = self.transcriber.detect_language(audio_path)
-            source_lang = detected_lang
-            print(f"Detected language: {source_lang}")
-            update_progress(0, 0, f"Language detected: {source_lang}")
+            lang_result = self.transcriber.detect_language(audio_path)
+            
+            # Handle new dict return format
+            if isinstance(lang_result, dict):
+                detected = lang_result['language']
+                confidence = lang_result.get('confidence', 0)
+                print(f"Detected language: {detected} (confidence: {confidence:.2f})")
+                
+                # Check for Hinglish - if both Hindi and English are top candidates
+                top_langs = dict(lang_result.get('top_candidates', []))
+                if 'hi' in top_langs and 'en' in top_langs:
+                    hi_prob = top_langs.get('hi', 0)
+                    en_prob = top_langs.get('en', 0)
+                    # If probabilities are close (within 30%), it's likely Hinglish
+                    if abs(hi_prob - en_prob) < 0.3:
+                        print("Note: Hinglish detected")
+                        # For Hinglish, force Hindi to get Devanagari with English words preserved
+                        print("  → Forcing Hindi (hi) to preserve Devanagari + English code-switching")
+                        source_lang = 'hi'
+                    else:
+                        # If Hindi is detected or is one of top langs, use Hindi
+                        if detected == 'hi' or hi_prob > 0.2:
+                            source_lang = 'hi'
+                        else:
+                            source_lang = detected
+                else:
+                    source_lang = detected
+                    
+            else:
+                # Fallback for old format
+                source_lang = lang_result
+                print(f"Detected language: {source_lang}")
+            
+            lang_display = source_lang if source_lang else "auto-detect (Hinglish)"
+            update_progress(0, 0, f"Language: {lang_display}")
         
         # Step 3: Speaker Diarization
         segments = None
@@ -177,7 +211,7 @@ class MeetingSummarizer:
         update_progress(0, 0, "Analyzing sentiment...")
         # Check if segments already have sentiment from AssemblyAI
         if not any('sentiment' in seg for seg in segments):
-            segments = self.sentiment_analyzer.analyze_segments(segments)
+            segments = self.sentiment_analyzer.analyze_segments(segments, batch_size=config.BATCH_SIZE)
         else:
             print("Using AssemblyAI's sentiment analysis")
         update_progress(0, 0, "Generating speaker summaries...")

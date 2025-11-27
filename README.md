@@ -1,12 +1,15 @@
-d# Video Summarizer 🎥
+# Video Summarizer 🎥
 
-An AI-powered video summarizer that automatically transcribes, analyzes, and summarizes video content with speaker diarization, sentiment analysis, and multi-language support.
+An AI-powered video summarizer that automatically transcribes, analyzes, and summarizes video content with speaker diarization, sentiment analysis, and multi-language support including **Hindi (Devanagari)** and **Hinglish (code-mixed Hindi-English)**.
 
 ## 🎯 Features
 
 - **🎥 Multi-Source Input**: Support for local video files (MP4, AVI, MKV, etc.) and YouTube URLs
 - **🎤 Speaker Diarization**: Automatically identifies and separates different speakers
-- **📝 Transcription**: Accurate speech-to-text using OpenAI Whisper
+- **📝 Advanced Transcription**: Accurate speech-to-text using OpenAI Whisper
+  - **🇮🇳 Hindi Support**: Transcribes in Devanagari script (देवनागरी), not Urdu
+  - **🔄 Hinglish Detection**: Automatically detects code-switching between Hindi and English
+  - **🎯 Language Switching**: Identifies when speakers switch languages mid-conversation
 - **😊 Sentiment Analysis**: Analyzes sentiment (positive/negative/neutral) for each segment
 - **📄 AI Summarization**: Generates concise summaries using Facebook's BART model
 - **🌍 Multi-Language**: Supports Hindi, English, and Japanese with translation capabilities
@@ -14,6 +17,17 @@ An AI-powered video summarizer that automatically transcribes, analyzes, and sum
 - **⚡ GPU Acceleration**: CUDA support for faster processing
 - **🔄 Auto Cleanup**: Automatically removes temporary files after processing
 - **📛 Smart Naming**: Output files named after video titles
+
+## ✨ New: Hindi & Hinglish Transcription
+
+### Key Capabilities:
+- ✅ **Devanagari Script**: Hindi always transcribed in देवनागरी, never Urdu/Arabic script
+- ✅ **Code-Switching**: Detects when speakers mix Hindi and English (Hinglish)
+- ✅ **Auto-Detection**: Automatically identifies language switches mid-conversation
+- ✅ **Segment-Level Language**: Each segment labeled with its detected language
+- ✅ **Script Validation**: Warns if incorrect script detected
+
+For detailed usage, see [HINDI_HINGLISH_GUIDE.md](HINDI_HINGLISH_GUIDE.md)
 
 ## 📋 Requirements
 

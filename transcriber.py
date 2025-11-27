@@ -79,19 +79,11 @@ class Transcriber:
         print(f"Transcribing with speaker alignment...")
         
         try:
-            # Transcribe the full audio with language detection per segment if no language specified
-            transcribe_options = {
-                'task': 'transcribe',
-                'verbose': False
-            }
-            
-            # If language is specified, use it; otherwise auto-detect per segment
-            if language and language != 'auto':
-                transcribe_options['language'] = language
-            
+            # Transcribe the full audio
             result = self.model.transcribe(
                 str(audio_path),
-                **transcribe_options
+                language=language,
+                task='transcribe'
             )
             
             # Align transcription segments with speaker segments
@@ -115,7 +107,7 @@ class Transcriber:
                     'start': trans_seg['start'],
                     'end': trans_seg['end'],
                     'text': trans_seg['text'].strip(),
-                    'language': trans_seg.get('language', result.get('language', 'unknown'))
+                    'language': result['language']
                 })
             
             print(f"Aligned {len(segments_with_speakers)} segments with speakers")
