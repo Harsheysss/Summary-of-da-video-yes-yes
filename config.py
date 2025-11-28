@@ -16,8 +16,8 @@ SUPPORTED_LANGUAGES = {
 TRANSCRIPTION_FORMAT = 'romanized'  # Default to romanized for better readability
 
 # Whisper model size options: tiny, base, small, medium, large, large-v3
-# Using 'large-v3' for best accuracy with Hinglish and less hallucination
-# Use 'medium' for balance, 'small' for speed
+# Using 'large-v3' for best translation quality
+# We'll translate to English, then intelligently convert back to Hindi
 WHISPER_MODEL_SIZE = 'large-v3'
 
 # Sentiment analysis model
